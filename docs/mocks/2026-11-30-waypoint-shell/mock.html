@@ -292,7 +292,7 @@ function renderRows(){
          '<span class="cell cell-dim num">'+p.cp+'</span>'+
          '<span class="cell state c4"><span class="dot '+p.state.toLowerCase()+'"></span>'+p.state+'</span></button>').join('')
     : (L[view]||[]).map(([a,b])=>'<div class="row"><span class="cell cell-main">'+a+'</span><span class="cell cell-dim" style="grid-column:2 / span 2">'+b+'</span></div>').join('');
-  rows.innerHTML=body||'<div class="row cell-dim">No records — try All</div>';
+  rows.innerHTML=body||'<div class="row cell-dim" style="height:60px">No records match this filter — try All</div>';
   $('#thead').style.display=view==='promises'?'grid':'none';
   $('#filters').style.visibility=view==='promises'?'visible':'hidden';
   $('#work-title').textContent=view[0].toUpperCase()+view.slice(1);
