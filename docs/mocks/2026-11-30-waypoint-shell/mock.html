@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waypoint — shell for promises</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:#fff;
+  --ink:#000;
+  --ink-2:rgba(0,0,0,.64);
+  --ink-3:rgba(0,0,0,.56);
+  --ink-4:rgba(0,0,0,.44);
+  --line:rgba(0,0,0,.10);
+  --line-2:rgba(0,0,0,.18);
+  --hover:rgba(0,0,0,.05);
+  --press:rgba(0,0,0,.09);
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--canvas);color:var(--ink);font:400 12px/1.45 var(--sans);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+
+.app{height:100vh;min-height:660px;display:grid;grid-template-rows:40px minmax(0,1fr) 28px}
+
+.topbar{display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line)}
+.brand{font-size:14px;font-weight:600;letter-spacing:-.02em}
+.crumb{display:flex;gap:6px;color:var(--ink-3)}
+.crumb .slash{color:var(--ink-4)}
+.topstate{margin-left:auto;display:flex;gap:16px;color:var(--ink-2)}
+.topstate b{font-weight:600;color:var(--ink)}
+
+.shellgrid{display:grid;grid-template-columns:184px minmax(0,1fr) 296px;min-height:0}
+
+.rail{border-right:1px solid var(--line);padding:16px 8px 12px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.rail-label{padding:0 8px 6px;color:var(--ink-4);font-size:11px}
+.rail-item{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px;width:100%;height:28px;padding:0 8px;border-radius:4px;text-align:left;color:var(--ink-2)}
+.rail-item:hover{background:var(--hover)}
+.rail-item.is-on{background:var(--press);color:var(--ink);font-weight:500}
+.glyph{width:6px;height:6px;border-radius:1px;background:var(--ink-4)}
+.rail-item.is-on .glyph{background:var(--ink)}
+.count{color:var(--ink-4);font-size:11px}
+.rail-sep{height:1px;background:var(--line);margin:12px 8px}
+.meter{height:3px;margin:4px 8px 0;background:var(--press);border-radius:2px;overflow:hidden}
+.meter-fill{display:block;width:71%;height:100%;background:var(--ink)}
+.meter-caption{padding:6px 8px 0;color:var(--ink-2);font-size:11px}
+.rail-note{padding:10px 8px 0;color:var(--ink-4);font-size:11px;line-height:1.4}
+
+.work{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-width:0;min-height:0}
+.work-head{display:flex;align-items:center;gap:12px;padding:14px 16px 10px}
+.work-title{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.work-hint{color:var(--ink-4);font-size:11px}
+.filters{margin-left:auto;display:flex;gap:2px}
+.filters button{height:24px;padding:0 9px;border-radius:4px;color:var(--ink-3);font-size:11px}
+.filters button:hover{background:var(--hover)}
+.filters button.is-on{background:var(--press);color:var(--ink);font-weight:500}
+
+.table{padding:0 16px;overflow:auto}
+.thead,.row{display:grid;grid-template-columns:minmax(0,1fr) 88px 72px 76px;gap:8px;align-items:center}
+.thead{height:24px;color:var(--ink-4);font-size:11px;border-bottom:1px solid var(--line)}
+.lbl-narrow{display:none}
+.row{width:100%;height:30px;text-align:left;border-radius:4px;color:var(--ink-2);position:relative}
+.row:hover{background:var(--hover)}
+.row.is-on{background:var(--press);color:var(--ink)}
+.row.is-on:before{content:"";position:absolute;left:-16px;top:6px;bottom:6px;width:2px;background:var(--ink)}
+.cell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell-main{color:var(--ink)}
+.row.is-on .cell-main{font-weight:500}
+.cell-dim{color:var(--ink-3);font-size:11px}
+.state{display:flex;align-items:center;gap:6px;font-size:11px}
+.dot{width:6px;height:6px;background:var(--ink);border-radius:1px;flex:none}
+.dot.blocked{background:transparent;border:1px solid var(--ink-3)}
+.dot.held{background:var(--ink-4)}
+
+.shell{border-top:1px solid var(--line);padding:10px 16px 12px;background:var(--canvas);display:flex;flex-direction:column;min-height:0}
+.shell-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.shell-head .eyebrow{color:var(--ink-4);font-size:11px}
+.shell-head .hintline{margin-left:auto;color:var(--ink-4);font-size:11px}
+.out{font:400 11px/1.6 var(--mono);color:var(--ink-3);flex:1;min-height:96px;overflow:auto}
+.o-line{white-space:pre-wrap}
+.o-line.cmd{color:var(--ink)}
+.o-line.err{color:var(--ink)}
+.promptline{display:flex;align-items:center;gap:8px;margin-top:8px;font:400 12px/1.4 var(--mono)}
+.prompt{color:var(--ink-4)}
+.promptinput{border:0;outline:0;flex:1;min-width:0;background:transparent;font:400 12px/1.4 var(--mono)}
+.promptinput::placeholder{color:var(--ink-4)}
+
+.panel{border-left:1px solid var(--line);padding:14px 16px 12px;display:flex;flex-direction:column;min-height:0;overflow:auto}
+.panel-head{display:flex;align-items:center;justify-content:space-between}
+.eyebrow{color:var(--ink-4);font-size:11px}
+.selid{font:400 11px var(--mono);color:var(--ink-4)}
+.action{margin-top:10px;font-size:14px;font-weight:600;letter-spacing:-.01em}
+.action-meta{margin-top:2px;color:var(--ink-3);font-size:11px}
+.rule{height:1px;background:var(--line);margin:14px 0}
+.why{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.why li{display:grid;grid-template-columns:16px 1fr;gap:8px;color:var(--ink-2);font-size:11px;line-height:1.45}
+.why .n{font:400 11px var(--mono);color:var(--ink-4)}
+.field{margin-bottom:14px}
+.field-label{color:var(--ink-4);font-size:11px;margin-bottom:6px}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 8px;border:1px solid var(--line-2);border-radius:4px;font-size:11px;color:var(--ink-2)}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:4px;overflow:hidden}
+.seg button{height:24px;padding:0 9px;font-size:11px;color:var(--ink-3);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:var(--hover)}
+.seg button.is-on{background:var(--press);color:var(--ink);font-weight:500}
+.primary{height:30px;width:100%;border-radius:4px;background:var(--ink);color:#fff;font-size:12px;font-weight:500}
+.primary:hover{background:rgb(0 0 0 / 84%)}
+.primary:active{transform:scale(.99)}
+.rules{display:grid;gap:4px;color:var(--ink-2);font-size:11px}
+.panel-foot{margin-top:auto;padding-top:12px;color:var(--ink-4);font-size:11px}
+
+.statusbar{display:flex;align-items:center;gap:16px;padding:0 16px;border-top:1px solid var(--line);color:var(--ink-4);font-size:11px}
+.statusbar .right{margin-left:auto}
+
+@media (max-width:900px){
+  .app{display:block;height:auto;min-height:0}
+  .topbar{height:40px;gap:10px}
+  .crumb{display:none}
+  .topstate{gap:10px}
+  .topstate span:nth-child(n+3){display:none}
+  .shellgrid{display:block}
+  .rail{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;gap:3px;overflow:visible;padding:8px}
+  .rail-label,.rail-sep,.meter,.meter-caption,.rail-note{display:none}
+  .rail-item{flex:0 0 calc(50% - 2px);white-space:nowrap;grid-template-columns:10px 1fr auto;padding:0 6px}
+  .work{display:block}
+  .work-head{flex-wrap:wrap}
+  .filters{margin-left:0;width:100%}
+  .shell-head .hintline{display:none}
+  .thead,.row{grid-template-columns:minmax(0,1fr) 72px 64px}
+  .thead .c4,.row .c4{display:none}
+  .lbl-wide{display:none}
+  .lbl-narrow{display:inline}
+  .row.is-on:before{left:-8px}
+  .work-head{padding:12px 8px 8px}
+  .table,.shell{padding-left:8px;padding-right:8px}
+  .panel{border-left:0;border-top:1px solid var(--line)}
+  .statusbar{height:28px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">Waypoint</div>
+    <div class="crumb"><span>personal</span><span class="slash">/</span><span id="crumb-view">promises</span></div>
+    <div class="topstate num">
+      <span><b>3</b> active</span>
+      <span><b>1</b> blocked</span>
+      <span><b>1</b> held</span>
+      <span>next checkpoint <b>4d</b></span>
+    </div>
+  </header>
+
+  <div class="shellgrid">
+    <nav class="rail" aria-label="Views">
+      <div class="rail-label">Workspace</div>
+      <button class="rail-item is-on" data-view="promises"><span class="glyph"></span><span>Promises</span><span class="count num">12</span></button>
+      <button class="rail-item" data-view="destinations"><span class="glyph"></span><span>Destinations</span><span class="count num">3</span></button>
+      <button class="rail-item" data-view="checkpoints"><span class="glyph"></span><span>Checkpoints</span><span class="count num">7</span></button>
+      <button class="rail-item" data-view="frameworks"><span class="glyph"></span><span>Frameworks</span><span class="count num">5</span></button>
+      <button class="rail-item" data-view="log"><span class="glyph"></span><span>Log</span><span class="count"></span></button>
+      <div class="rail-sep"></div>
+      <div class="rail-label">Commitments</div>
+      <div class="meter"><span class="meter-fill" id="meter-fill"></span></div>
+      <div class="meter-caption num" id="meter-caption">5 of 7 slots</div>
+      <div class="rail-note">One open loop per destination</div>
+    </nav>
+
+    <main class="work">
+      <div class="work-head">
+        <span class="work-title" id="work-title">Promises</span>
+        <span class="work-hint" id="work-hint">constrained to destinations</span>
+        <div class="filters" id="filters">
+          <button class="is-on" data-filter="all">All</button>
+          <button data-filter="active">Active</button>
+          <button data-filter="blocked">Blocked</button>
+          <button data-filter="held">Held</button>
+        </div>
+      </div>
+
+      <div class="table" id="table">
+        <div class="thead" id="thead">
+          <div>Promise</div><div class="cell-dim"><span class="lbl-wide">Destination</span><span class="lbl-narrow">Dest</span></div><div class="cell-dim"><span class="lbl-wide">Checkpoint</span><span class="lbl-narrow">CP</span></div><div class="cell-dim c4">State</div>
+        </div>
+        <div id="rows"></div>
+      </div>
+
+      <section class="shell" aria-label="Shell">
+        <div class="shell-head">
+          <span class="eyebrow">Shell</span>
+          <span class="hintline">help · next · show &lt;view&gt; · hold &lt;id&gt; · frame &lt;name&gt; · clear</span>
+        </div>
+        <div class="out" id="out" aria-live="polite"></div>
+        <form class="promptline" id="form" autocomplete="off">
+          <span class="prompt">›</span>
+          <input class="promptinput" id="input" placeholder="next" aria-label="Shell command">
+        </form>
+      </section>
+    </main>
+
+    <aside class="panel" aria-label="Suggestion">
+      <div class="panel-head"><span class="eyebrow">Next action</span><span class="selid" id="selid">p01</span></div>
+      <div class="action" id="action">Draft outline</div>
+      <div class="action-meta" id="action-meta">20 min · Rewrite launch notes</div>
+      <div class="rule"></div>
+      <div class="eyebrow">Because</div>
+      <ol class="why" id="why"></ol>
+      <div class="rule"></div>
+      <div class="field">
+        <div class="field-label">Framework</div>
+        <span class="chip" id="frame">Constraint → smallest step</span>
+      </div>
+      <div class="field">
+        <div class="field-label">Horizon</div>
+        <div class="seg" id="horizon"><button class="is-on">Now</button><button>Week</button><button>Quarter</button></div>
+      </div>
+      <div class="field">
+        <div class="field-label">Energy</div>
+        <div class="seg" id="energy"><button>Low</button><button class="is-on">Mid</button><button>High</button></div>
+      </div>
+      <button class="primary" id="take">Take it</button>
+      <div class="field" style="margin-top:16px">
+        <div class="field-label">Rules in force</div>
+        <div class="rules">
+          <div>7 commitment slots</div>
+          <div>One open loop per destination</div>
+          <div>Every promise carries a dated checkpoint</div>
+        </div>
+      </div>
+      <div class="panel-foot">Local inference · 200 ms</div>
+    </aside>
+  </div>
+
+  <footer class="statusbar">
+    <span>waypoint 0.4</span>
+    <span>5 frameworks</span>
+    <span class="right">local · no sync</span>
+  </footer>
+</div>
+
+<script>
+const P=[
+ {id:'p01',name:'Rewrite launch notes',dest:'Launch',cp:'04 Dec',state:'Active',next:'Draft outline',mins:20,frame:'Constraint → smallest step',why:['Destination — launch, ship 12 Dec','Checkpoint — outline due 04 Dec','Constraint — one open loop per destination']},
+ {id:'p02',name:'Run three times this week',dest:'Health',cp:'02 Dec',state:'Active',next:'Lay clothes',mins:5,frame:'Habit stack → cue then act',why:['Destination — health, three runs','Checkpoint — first run 02 Dec','Constraint — attach to morning cue']},
+ {id:'p03',name:'Read two papers',dest:'Writing',cp:'06 Dec',state:'Active',next:'Read paper',mins:25,frame:'Smallest step → open first page',why:['Destination — writing, two reviews','Checkpoint — notes 06 Dec','Constraint — one paper at a time']},
+ {id:'p04',name:'Publish launch notes',dest:'Launch',cp:'—',state:'Blocked',next:'Unblock outline',mins:0,frame:'Dependency → name blocker',why:['Destination — launch, ship 12 Dec','Checkpoint — none set','Constraint — blocked by missing outline']},
+ {id:'p05',name:'Book dentist',dest:'Health',cp:'01 Dec',state:'Held',next:'Book dentist',mins:3,frame:'Two-minute rule → do now',why:['Destination — health, preventive care','Checkpoint — call by 01 Dec','Constraint — under two minutes']}
+];
+const L={
+ destinations:[['Launch','3 promises · ship 12 Dec'],['Health','2 promises · next 01 Dec'],['Writing','1 promise · next 06 Dec']],
+ checkpoints:[['01 Dec','Book dentist'],['02 Dec','Run three times'],['04 Dec','Rewrite launch notes'],['06 Dec','Read two papers']],
+ frameworks:[['Constraint','One open loop per destination'],['Habit stack','Attach a new act to an existing cue'],['Smallest step','Reduce to a two-minute action'],['Dependency','Name the blocker before the task'],['Two-minute rule','Under two minutes, do it now']],
+ log:[['16:42','Taken — Lay clothes (p02)'],['16:10','Held — Book dentist (p05)'],['Yesterday','Framework set to Constraint'],['Yesterday','Checkpoint 04 Dec added to Launch']]
+};
+const HINTS={promises:'constrained to destinations',destinations:'where promises terminate',checkpoints:'dated commitments',frameworks:'reasoning patterns',log:'recent writes'};
+const $=s=>document.querySelector(s);
+const out=$('#out');
+let view='promises',sel='p01',filter='all',horizon='Now',energy='Mid';
+
+function line(text,cls=''){const d=document.createElement('div');d.className='o-line '+cls;d.textContent=text;out.appendChild(d);out.scrollTop=out.scrollHeight}
+function current(){return P.find(p=>p.id===sel)}
+
+function renderSuggestion(){
+  const p=current();
+  $('#selid').textContent=p.id;
+  $('#action').textContent=p.next;
+  $('#action-meta').textContent=(p.mins?p.mins+' min · ':'')+p.name;
+  $('#why').innerHTML=p.why.map((w,i)=>'<li><span class="n">0'+(i+1)+'</span><span>'+w+'</span></li>').join('');
+  $('#frame').textContent=p.frame;
+}
+function renderMeter(){
+  const n=P.filter(p=>p.state!=='Done').length;
+  $('#meter-caption').textContent=n+' of 7 slots';
+  $('#meter-fill').style.width=(n/7*100)+'%';
+}
+function renderRows(){
+  const rows=$('#rows');
+  const body=view==='promises'
+    ? P.filter(p=>filter==='all'||p.state.toLowerCase()===filter)
+       .map(p=>'<button class="row'+(p.id===sel?' is-on':'')+'" data-id="'+p.id+'">'+
+         '<span class="cell cell-main">'+p.name+'</span>'+
+         '<span class="cell cell-dim">'+p.dest+'</span>'+
+         '<span class="cell cell-dim num">'+p.cp+'</span>'+
+         '<span class="cell state c4"><span class="dot '+p.state.toLowerCase()+'"></span>'+p.state+'</span></button>').join('')
+    : (L[view]||[]).map(([a,b])=>'<div class="row"><span class="cell cell-main">'+a+'</span><span class="cell cell-dim" style="grid-column:2 / span 2">'+b+'</span></div>').join('');
+  rows.innerHTML=body||'<div class="row cell-dim">No records — try All</div>';
+  $('#thead').style.display=view==='promises'?'grid':'none';
+  $('#filters').style.visibility=view==='promises'?'visible':'hidden';
+  $('#work-title').textContent=view[0].toUpperCase()+view.slice(1);
+  $('#work-hint').textContent=HINTS[view];
+  $('#crumb-view').textContent=view;
+}
+function render(){renderRows();renderSuggestion();renderMeter()}
+
+$('#rows').addEventListener('click',e=>{
+  const r=e.target.closest('[data-id]');
+  if(!r)return;
+  sel=r.dataset.id;
+  renderRows();renderSuggestion();
+  line('selected '+sel+' — '+current().name,'cmd');
+});
+document.querySelectorAll('.rail-item').forEach(b=>b.addEventListener('click',()=>{
+  view=b.dataset.view;filter='all';
+  document.querySelectorAll('.rail-item').forEach(x=>x.classList.toggle('is-on',x===b));
+  render();
+}));
+$('#filters').addEventListener('click',e=>{
+  const b=e.target.closest('[data-filter]');if(!b)return;
+  filter=b.dataset.filter;
+  document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('is-on',x===b));
+  renderRows();
+});
+function bindSeg(id,set){
+  $('#'+id).addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    $('#'+id).querySelectorAll('button').forEach(x=>x.classList.toggle('is-on',x===b));
+    set(b.textContent);
+    line(id+' → '+b.textContent,'cmd');
+  });
+}
+bindSeg('horizon',v=>horizon=v);
+bindSeg('energy',v=>energy=v);
+
+$('#take').addEventListener('click',()=>{
+  const p=current();
+  if(p.state==='Blocked'||p.state==='Held')p.state='Active';
+  render();
+  line('taken '+p.id+' — '+p.next+' · '+horizon+' · '+energy,'cmd');
+});
+
+function command(raw){
+  const s=raw.trim();if(!s)return;
+  line('› '+s,'cmd');
+  const [verb,arg]=s.split(/\s+/);
+  if(verb==='help'){line('next · show <view> · hold <id> · frame <name> · clear');line('views: promises destinations checkpoints frameworks log')}
+  else if(verb==='next'){const p=current();line('  '+p.next+' · '+(p.mins||0)+' min · '+p.id);p.why.forEach(w=>line('  — '+w))}
+  else if(verb==='show'){
+    if(L[arg]||arg==='promises'){
+      view=arg;filter='all';
+      document.querySelectorAll('.rail-item').forEach(x=>x.classList.toggle('is-on',x.dataset.view===arg));
+      render();line('  '+arg+' — '+HINTS[arg]);
+    } else line('unknown view '+arg+' — views: promises destinations checkpoints frameworks log','err');
+  }
+  else if(verb==='hold'){
+    const p=P.find(x=>x.id===arg);
+    if(p){p.state='Held';sel=p.id;render();line('  '+p.id+' held — '+p.name)}
+    else line('unknown record '+arg+' — try p01 to p05','err');
+  }
+  else if(verb==='frame'){
+    const names=['Constraint','Habit stack','Smallest step','Dependency','Two-minute rule'];
+    if(names.some(n=>n.toLowerCase()===arg.toLowerCase())){current().frame=names.find(n=>n.toLowerCase()===arg.toLowerCase())+' → applied';renderSuggestion();line('  framework → '+current().frame)}
+    else line('unknown framework — '+names.join(', '),'err');
+  }
+  else if(verb==='clear'){out.innerHTML=''}
+  else line('unknown command '+verb+' — try help','err');
+  $('#input').value='';
+}
+$('#form').addEventListener('submit',e=>{e.preventDefault();command($('#input').value)});
+
+line('waypoint / personal · 5 of 7 slots');
+line('› next','cmd');
+line('  '+current().next+' · '+current().mins+' min · '+sel);
+current().why.forEach(w=>line('  — '+w));
+line('  framework: '+current().frame);
+render();
+</script>
+</body>
+</html>
